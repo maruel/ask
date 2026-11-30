@@ -7,23 +7,8 @@ Run `make fix`, `make verify`, and `make test` before committing.
 
 ## Release notes
 
-The CLI guide lives in this repo’s README.
-When a change affects users or API consumers, update [RELEASE_NOTES.md](RELEASE_NOTES.md)
-in the same change. Describe the outcome and any upgrade action. Keep in-repo docs current.
-
-Run `go tool release preview vX.Y.Z` and review the selected commit, public notes and expected downloads.
-Push any notes changes and preview again. Once approved, run
-`go tool release start vX.Y.Z --commit <previewed-sha>` from this checkout.
-
-The release workflow requires a successful `test.yml` push run for the reviewed commit. It builds from
-a child commit that resets the pending notes. When the Apple certificate is configured, the reviewed
-commit must be in the default branch's history at dispatch, and the workflow adds the notarized app
-ZIP and DMG to the CLI archives.
-
-Keep the default branch at the reviewed commit until the workflow pushes the release commit. If the
-branch advances before that push, preview the new tip and start a new run. For other publication
-failures, rerun the failed job in the same Actions run to reuse the staged bytes, including the
-timestamped signatures. [Binary release workflow](https://github.com/maruel/release#publish-binary-downloads)
+When a change affects users or API consumers, update the affected in-repo docs and record
+the outcome and any upgrade steps in [RELEASE_NOTES.md](RELEASE_NOTES.md) in the same change.
 
 <!-- BEGIN FILE INDEX -->
 ## File Index
