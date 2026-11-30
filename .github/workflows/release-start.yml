@@ -2,7 +2,7 @@
 # Use of this source code is governed under the Apache License, Version 2.0
 # that can be found in the LICENSE file.
 
-# Stage CLI archives and optional notarized macOS downloads before publishing the selected commit.
+# Build CLI archives from the release commit, then sign when configured and publish.
 
 name: Release
 run-name: Release ${{ inputs.version }} at ${{ inputs.commit }}
@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       commit:
-        description: Full published commit SHA selected by release preview
+        description: Full SHA of the reviewed default-branch tip
         required: true
         type: string
 
@@ -38,6 +38,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      release_sha: ${{ steps.prepare.outputs.release_sha }}
       sign: ${{ steps.signing.outputs.enabled }}
     steps:
       - uses: actions/checkout@v7
@@ -48,10 +49,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Require successful push CI for the selected version and commit
+      - name: Check push CI and prepare the release commit
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go tool release check-ci "$VERSION" --commit "$COMMIT" --require-ci test.yml
+        run: |
+          release_sha=$(go tool release prepare "$VERSION" --commit "$COMMIT" --require-ci test.yml)
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
       - name: Select signing when configured
         id: signing
         env:
@@ -68,12 +72,14 @@ jobs:
         with:
           enable-cache: false
       - name: Build the five CLI archives
+        env:
+          RELEASE_SHA: ${{ steps.prepare.outputs.release_sha }}
         run: |
           if [[ ! -x /usr/lib/llvm-18/bin/llvm-lipo ]]; then
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends llvm-18
           fi
-          PATH="/usr/lib/llvm-18/bin:$PATH" uv run --locked python scripts/package_release.py "$VERSION" "$COMMIT" "$RUNNER_TEMP/archives"
+          PATH="/usr/lib/llvm-18/bin:$PATH" uv run --locked python scripts/package_release.py "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
       - uses: actions/upload-artifact@v7
         with:
           name: archives
@@ -149,7 +155,10 @@ jobs:
             files+=(ask.dmg ask.zip)
           fi
           sha256sum -- "${files[@]}" > checksums.txt
-      - name: Verify push CI, stage downloads and publish
+      - name: Push the release commit and publish verified downloads
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go tool release publish-assets "$VERSION" --commit "$COMMIT" --require-ci test.yml --assets "$RUNNER_TEMP/assets"
+          RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
+        run: >-
+          go tool release publish-assets "$VERSION" --commit "$COMMIT" --release-commit "$RELEASE_SHA"
+          --require-ci test.yml --assets "$RUNNER_TEMP/assets"

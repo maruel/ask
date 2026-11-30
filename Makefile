@@ -18,6 +18,7 @@ help:
 	@printf '  %-14s - %s\n' 'make git-hooks' 'Install Git hooks'
 
 verify: custom-gcl
+	@go tool release check
 	@go mod tidy -diff
 	@go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 	@./custom-gcl run --show-stats=false ./...
