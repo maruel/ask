@@ -15,8 +15,11 @@ on:
         required: true
         type: string
       commit:
-        description: Full SHA of the reviewed default-branch tip
+        description: Full SHA of the reviewed tip of the selected branch
         required: true
+        type: string
+      branch:
+        description: Branch containing the reviewed commit (defaults to the repository default)
         type: string
 
 concurrency:
@@ -29,6 +32,7 @@ permissions:
 env:
   VERSION: ${{ inputs.version }}
   COMMIT: ${{ inputs.commit }}
+  RELEASE_BRANCH: ${{ inputs.branch || github.event.repository.default_branch }}
 
 jobs:
   build:
@@ -54,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          release_sha=$(go tool release prepare "$VERSION" --commit "$COMMIT" --require-ci test.yml)
+          release_sha=$(go tool release prepare "$VERSION" --commit "$COMMIT" --branch "$RELEASE_BRANCH" --require-ci test.yml)
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
       - name: Select signing when configured
         id: signing
@@ -162,5 +166,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
         run: >-
-          go tool release publish-assets "$VERSION" --commit "$COMMIT" --release-commit "$RELEASE_SHA"
+          go tool release publish-assets "$VERSION" --commit "$COMMIT" --branch "$RELEASE_BRANCH" --release-commit "$RELEASE_SHA"
           --require-ci test.yml --assets "$RUNNER_TEMP/assets"
