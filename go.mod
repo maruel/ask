@@ -149,7 +149,7 @@ require (
 	github.com/maratori/testableexamples v1.0.1 // indirect
 	github.com/maratori/testpackage v1.1.2 // indirect
 	github.com/maruel/httpjson v0.5.3 // indirect
-	github.com/maruel/release v0.1.2-0.20261130031705-f012f5b32618 // indirect
+	github.com/maruel/release v0.1.2 // indirect
 	github.com/matoous/godox v1.1.0 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	github.com/matttproud/golang_protobuf_extensions v1.0.1 // indirect
