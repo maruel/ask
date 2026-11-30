@@ -1,0 +1,155 @@
+# Copyright 2026 Marc-Antoine Ruel. All rights reserved.
+# Use of this source code is governed under the Apache License, Version 2.0
+# that can be found in the LICENSE file.
+
+# Stage CLI archives and optional notarized macOS downloads before publishing the selected commit.
+
+name: Release
+run-name: Release ${{ inputs.version }} at ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag selected by release preview
+        required: true
+        type: string
+      commit:
+        description: Full published commit SHA selected by release preview
+        required: true
+        type: string
+
+concurrency:
+  group: release-start-${{ inputs.version }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  COMMIT: ${{ inputs.commit }}
+
+jobs:
+  build:
+    if: github.repository == 'maruel/ask' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sign: ${{ steps.signing.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Require successful push CI for the selected version and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: go tool release check-ci "$VERSION" --commit "$COMMIT" --require-ci test.yml
+      - name: Select signing when configured
+        id: signing
+        env:
+          SIGN: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 != '' }}
+        run: |
+          if [[ "$SIGN" == true ]]; then
+            git merge-base --is-ancestor "$COMMIT" "$GITHUB_SHA" || {
+              echo 'Signing requires a candidate in the history of the trusted default branch.' >&2
+              exit 1
+            }
+          fi
+          echo "enabled=$SIGN" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: false
+      - name: Build the five CLI archives
+        run: |
+          if [[ ! -x /usr/lib/llvm-18/bin/llvm-lipo ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends llvm-18
+          fi
+          PATH="/usr/lib/llvm-18/bin:$PATH" uv run --locked python scripts/package_release.py "$VERSION" "$COMMIT" "$RUNNER_TEMP/archives"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archives
+          path: ${{ runner.temp }}/archives
+          if-no-files-found: error
+          compression-level: 0
+
+  sign:
+    needs: build
+    if: needs.build.outputs.sign == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: archives
+          path: ${{ runner.temp }}/archives
+      - uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+        with:
+          p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
+          p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
+      - name: Sign, notarize and verify the distributable ZIP and DMG
+        env:
+          APPLE_DEVELOPER_CERTIFICATE_ID: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: scripts/sign-release.sh "$RUNNER_TEMP/archives/ask_${VERSION#v}_darwin_all.tar.gz" "$RUNNER_TEMP/signed" "$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed
+          path: ${{ runner.temp }}/signed
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [build, sign]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+          (needs.sign.result == 'success' || (needs.build.outputs.sign == 'false' && needs.sign.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: archives
+          path: ${{ runner.temp }}/assets
+      - if: needs.build.outputs.sign == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: signed
+          path: ${{ runner.temp }}/signed
+      - name: Checksum the complete distribution
+        env:
+          SIGN: ${{ needs.build.outputs.sign }}
+        run: |
+          cd -- "$RUNNER_TEMP/assets"
+          files=(ask_"${VERSION#v}"_{darwin_all,linux_amd64,linux_arm64}.tar.gz
+                 ask_"${VERSION#v}"_{windows_amd64,windows_arm64}.zip)
+          if [[ "$SIGN" == true ]]; then
+            cp -- "$RUNNER_TEMP/signed/"ask.{dmg,zip} .
+            files+=(ask.dmg ask.zip)
+          fi
+          sha256sum -- "${files[@]}" > checksums.txt
+      - name: Verify push CI, stage downloads and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: go tool release publish-assets "$VERSION" --commit "$COMMIT" --require-ci test.yml --assets "$RUNNER_TEMP/assets"

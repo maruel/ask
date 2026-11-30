@@ -4,6 +4,12 @@
 
 - `ask -p llamacpp` reads `LLAMA_API_KEY` and `ask -p ollama` reads `OLLAMA_API_KEY` for bearer authentication. This works with protected remote servers, including `-list-models`, without specifying `-api-key-name`.
 - `ask -sys` now supplies your system prompt to pi, OpenCode, Antigravity, and dsh.
+- When macOS signing is configured, `checksums.txt` also covers `ask.zip` and `ask.dmg`. Both downloads contain the stapled, notarized app.
+
+## Fixes
+
+- `ask -p pollinations -list-models` accepts the newer fields in the Pollinations catalog.
+- `ask -p antigravity` keeps Google sign-in across token refreshes in containers that mount `~/.gemini`.
 
 ## Upgrading
 
