@@ -23,7 +23,7 @@ ZIP and DMG to the CLI archives.
 Keep the default branch at the reviewed commit until the workflow pushes the release commit. If the
 branch advances before that push, preview the new tip and start a new run. For other publication
 failures, rerun the failed job in the same Actions run to reuse the staged bytes, including the
-timestamped signatures. [Binary release workflow](https://github.com/maruel/release/blob/v0.1.3/README.md#publish-binary-downloads)
+timestamped signatures. [Binary release workflow](https://github.com/maruel/release#publish-binary-downloads)
 
 <!-- BEGIN FILE INDEX -->
 ## File Index

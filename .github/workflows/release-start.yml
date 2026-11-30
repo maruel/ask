@@ -82,6 +82,7 @@ jobs:
           PATH="/usr/lib/llvm-18/bin:$PATH" uv run --locked python scripts/package_release.py "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: archives
           path: ${{ runner.temp }}/archives
           if-no-files-found: error
@@ -112,6 +113,7 @@ jobs:
         run: scripts/sign-release.sh "$RUNNER_TEMP/archives/ask_${VERSION#v}_darwin_all.tar.gz" "$RUNNER_TEMP/signed" "$VERSION"
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: signed
           path: ${{ runner.temp }}/signed
           if-no-files-found: error
