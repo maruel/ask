@@ -5,7 +5,7 @@
 # Run cross-platform checks with shared setup, coverage and generation gates.
 
 on: [push, pull_request]
-name: Run checks
+name: CI
 jobs:
   # Signals, terminal handling and CLI filenames need runtime coverage on each OS.
   check:
