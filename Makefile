@@ -7,7 +7,7 @@ custom-gcl:
 	want=$$(uv run --locked python -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes() + "\n".join(sys.argv[2:]).encode()).hexdigest())' .custom-gcl.yml "$$version" "$$(go env GOVERSION)") || exit 1; \
 	binary=custom-gcl; if [ "$$(go env GOOS)" = windows ]; then binary=custom-gcl.exe; fi; \
 	if [ -x "$$binary" ] && [ "$$want" = "$$(cat .custom-gcl.sha 2>/dev/null)" ]; then exit 0; fi; \
-	echo 'Building custom-gcl with methodfilecheck and commentcheck...'; \
+	echo 'Building custom-gcl with idiomcheck, methodfilecheck, and commentcheck...'; \
 	go tool golangci-lint custom --version "$$version" && echo "$$want" > .custom-gcl.sha
 
 help:

@@ -180,9 +180,9 @@ func Main() (err error) {
 	flag.Parse()
 	// set records the flags set on the command line, so that a default coming from an environment variable
 	// does not make -list-models fail.
-	set := map[string]bool{}
+	var set []string
 	flag.Visit(func(f *flag.Flag) {
-		set[f.Name] = true
+		set = append(set, f.Name)
 	})
 	if *versionFlag {
 		fmt.Println(version())
@@ -326,13 +326,13 @@ func Main() (err error) {
 //
 // explicit holds the flags set on the command line, so that a value coming from an environment variable,
 // e.g. ASK_SYSTEM_PROMPT, does not make the command fail.
-func validateListModels(explicit map[string]bool, args []string, files stringsFlag, useShell, useWeb bool) error {
+func validateListModels(explicit, args []string, files stringsFlag, useShell, useWeb bool) error {
 	switch {
 	case len(args) != 0:
 		return errors.New("cannot use -list-models with arguments")
 	case len(files) != 0:
 		return errors.New("cannot use -list-models with files")
-	case explicit["sys"]:
+	case slices.Contains(explicit, "sys"):
 		return errors.New("cannot use -list-models with -sys")
 	case useShell:
 		return errors.New("cannot use -list-models with -shell")
@@ -602,7 +602,7 @@ type output struct {
 	text      strings.Builder
 	reasoning strings.Builder
 	citations []jsonCitation
-	seen      map[string]bool
+	seen      map[string]struct{}
 	written   []string
 }
 
@@ -668,12 +668,12 @@ func (o *output) section(mode, label string) {
 func (o *output) addCitation(src *genai.CitationSource) {
 	key := citationTypeName(src.Type) + "\x00" + src.Title + "\x00" + src.URL
 	if o.seen == nil {
-		o.seen = map[string]bool{}
+		o.seen = map[string]struct{}{}
 	}
-	if o.seen[key] {
+	if _, ok := o.seen[key]; ok {
 		return
 	}
-	o.seen[key] = true
+	o.seen[key] = struct{}{}
 	o.citations = append(o.citations, jsonCitation{Type: citationTypeName(src.Type), Title: src.Title, URL: src.URL})
 }
 

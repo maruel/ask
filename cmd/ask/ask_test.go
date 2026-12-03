@@ -93,14 +93,14 @@ func TestValidateListModels(t *testing.T) {
 	})
 	// A system prompt in the environment is not set on the command line, so it must not fail.
 	t.Run("environment system prompt", func(t *testing.T) {
-		if err := validateListModels(map[string]bool{}, nil, nil, false, false); err != nil {
+		if err := validateListModels([]string{}, nil, nil, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("error", func(t *testing.T) {
 		data := []struct {
 			name     string
-			explicit map[string]bool
+			explicit []string
 			args     []string
 			files    stringsFlag
 			shell    bool
@@ -109,7 +109,7 @@ func TestValidateListModels(t *testing.T) {
 		}{
 			{name: "arguments", args: []string{"hi"}, want: "cannot use -list-models with arguments"},
 			{name: "files", files: stringsFlag{"a.txt"}, want: "cannot use -list-models with files"},
-			{name: "system prompt", explicit: map[string]bool{"sys": true}, want: "cannot use -list-models with -sys"},
+			{name: "system prompt", explicit: []string{"sys"}, want: "cannot use -list-models with -sys"},
 			{name: "shell", shell: true, want: "cannot use -list-models with -shell"},
 			{name: "web", web: true, want: "cannot use -list-models with -web"},
 		}
@@ -151,7 +151,7 @@ func TestHasStdinData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = devNull.Close() }()
+	t.Cleanup(func() { _ = devNull.Close() })
 	if hasStdinData(devNull) {
 		t.Fatal("got true for /dev/null, want false")
 	}
@@ -159,7 +159,7 @@ func TestHasStdinData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = empty.Close() }()
+	t.Cleanup(func() { _ = empty.Close() })
 	if hasStdinData(empty) {
 		t.Fatal("got true for an empty file, want false")
 	}
@@ -167,7 +167,7 @@ func TestHasStdinData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = full.Close() }()
+	t.Cleanup(func() { _ = full.Close() })
 	if _, err = full.WriteString("data"); err != nil {
 		t.Fatal(err)
 	}
@@ -178,8 +178,8 @@ func TestHasStdinData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = r.Close() }()
-	defer func() { _ = w.Close() }()
+	t.Cleanup(func() { _ = r.Close() })
+	t.Cleanup(func() { _ = w.Close() })
 	if got := hasStdinData(r); got != true {
 		t.Fatalf("got %t for a pipe, want true", got)
 	}
@@ -318,7 +318,7 @@ func TestDownloadDoc(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 	p := &fakeHTTPProvider{client: srv.Client()}
 
 	t.Run("url", func(t *testing.T) {
