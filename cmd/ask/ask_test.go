@@ -49,6 +49,7 @@ func (m fakeModel) String() string {
 func (m fakeModel) Context() int64 { return m.ctx }
 
 func TestModelTiers(t *testing.T) {
+	t.Parallel()
 	s := scoreboard.Score{
 		Chat: []scoreboard.Chat{
 			{Models: []string{"best"}, SOTA: true},
@@ -72,6 +73,7 @@ func TestModelTiers(t *testing.T) {
 }
 
 func TestPrintModels(t *testing.T) {
+	t.Parallel()
 	s := scoreboard.Score{Chat: []scoreboard.Chat{{Models: []string{"best"}, SOTA: true}}}
 	models := []genai.Model{
 		fakeModel{id: "best", str: "best: The Best (2026-01-01)"},
@@ -86,18 +88,22 @@ func TestPrintModels(t *testing.T) {
 }
 
 func TestValidateListModels(t *testing.T) {
+	t.Parallel()
 	t.Run("ok", func(t *testing.T) {
+		t.Parallel()
 		if err := validateListModels(nil, nil, nil, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
 	// A system prompt in the environment is not set on the command line, so it must not fail.
 	t.Run("environment system prompt", func(t *testing.T) {
+		t.Parallel()
 		if err := validateListModels([]string{}, nil, nil, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		data := []struct {
 			name     string
 			explicit []string
@@ -115,6 +121,7 @@ func TestValidateListModels(t *testing.T) {
 		}
 		for _, line := range data {
 			t.Run(line.name, func(t *testing.T) {
+				t.Parallel()
 				err := validateListModels(line.explicit, line.args, line.files, line.shell, line.web)
 				if err == nil {
 					t.Fatal("expected an error")
@@ -128,6 +135,7 @@ func TestValidateListModels(t *testing.T) {
 }
 
 func TestCitationTypeName(t *testing.T) {
+	t.Parallel()
 	data := []struct {
 		in   genai.CitationType
 		want string
@@ -147,6 +155,7 @@ func TestCitationTypeName(t *testing.T) {
 }
 
 func TestHasStdinData(t *testing.T) {
+	t.Parallel()
 	devNull, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
@@ -186,6 +195,7 @@ func TestHasStdinData(t *testing.T) {
 }
 
 func TestOutputText(t *testing.T) {
+	t.Parallel()
 	frags := []genai.Reply{
 		{Reasoning: "let me think"},
 		{Text: "Hello"},
@@ -194,6 +204,7 @@ func TestOutputText(t *testing.T) {
 		{Citation: genai.Citation{Sources: []genai.CitationSource{{Type: genai.CitationWeb, Title: "T", URL: "https://example.com"}}}},
 	}
 	t.Run("verbose", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		out := newOutput(b, false, false)
 		for i := range frags {
@@ -212,6 +223,7 @@ func TestOutputText(t *testing.T) {
 		}
 	})
 	t.Run("quiet", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		out := newOutput(b, true, false)
 		for i := range frags {
@@ -229,6 +241,7 @@ func TestOutputText(t *testing.T) {
 }
 
 func TestOutputJSON(t *testing.T) {
+	t.Parallel()
 	frags := []genai.Reply{
 		{Text: "Hello"},
 		{Reasoning: "think"},
@@ -239,6 +252,7 @@ func TestOutputJSON(t *testing.T) {
 		{Text: " world"},
 	}
 	t.Run("ok", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		// quiet is ignored when printing JSON.
 		out := newOutput(b, true, true)
@@ -263,6 +277,7 @@ func TestOutputJSON(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		out := newOutput(b, false, true)
 		if err := out.writeJSON("p", "m", &genai.Usage{}, errors.New("boom")); err != nil {
@@ -276,6 +291,7 @@ func TestOutputJSON(t *testing.T) {
 }
 
 func TestFindAvailable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first := filepath.Join(dir, "content.png")
 	if got := findAvailable(first); got != first {
@@ -308,6 +324,7 @@ type fakeHTTPProvider struct {
 func (f *fakeHTTPProvider) HTTPClient() *http.Client { return f.client }
 
 func TestDownloadDoc(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/ok":
@@ -322,6 +339,7 @@ func TestDownloadDoc(t *testing.T) {
 	p := &fakeHTTPProvider{client: srv.Client()}
 
 	t.Run("url", func(t *testing.T) {
+		t.Parallel()
 		b, err := downloadDoc(t.Context(), p, &genai.Reply{Doc: genai.Doc{URL: srv.URL + "/ok"}})
 		if err != nil {
 			t.Fatal(err)
@@ -331,6 +349,7 @@ func TestDownloadDoc(t *testing.T) {
 		}
 	})
 	t.Run("inline", func(t *testing.T) {
+		t.Parallel()
 		b, err := downloadDoc(t.Context(), p, &genai.Reply{Doc: genai.Doc{Src: strings.NewReader("inline")}})
 		if err != nil {
 			t.Fatal(err)
@@ -340,13 +359,16 @@ func TestDownloadDoc(t *testing.T) {
 		}
 	})
 	t.Run("status", func(t *testing.T) {
+		t.Parallel()
 		if _, err := downloadDoc(t.Context(), p, &genai.Reply{Doc: genai.Doc{URL: srv.URL + "/bad"}}); err == nil {
 			t.Fatal("expected an error")
 		}
 	})
 	t.Run("deadline", func(t *testing.T) {
+		t.Parallel()
 		for _, timeout := range []time.Duration{0, 5 * time.Minute} {
 			t.Run(timeout.String(), func(t *testing.T) {
+				t.Parallel()
 				ctx := t.Context()
 				if timeout != 0 {
 					var cancel context.CancelFunc
@@ -368,6 +390,7 @@ func TestDownloadDoc(t *testing.T) {
 		}
 	})
 	t.Run("cancelled", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		_, err := downloadDoc(ctx, p, &genai.Reply{Doc: genai.Doc{URL: srv.URL + "/ok"}})
@@ -393,7 +416,7 @@ type fakeRequestProvider struct {
 func (f *fakeRequestProvider) Name() string    { return "test" }
 func (f *fakeRequestProvider) ModelID() string { return "test-model" }
 
-func (f *fakeRequestProvider) GenStream(context.Context, genai.Messages, ...genai.GenOption) (iter.Seq[genai.Reply], func() (genai.Result, error)) {
+func (f *fakeRequestProvider) GenStream(context.Context, genai.Messages, ...genai.GenOption) (replies iter.Seq[genai.Reply], finish func() (genai.Result, error)) {
 	return slices.Values(f.result.Replies), func() (genai.Result, error) { return f.result, f.err }
 }
 
@@ -476,7 +499,7 @@ func TestExecRequest(t *testing.T) {
 				t.Fatalf("files = %v, want %v", got.Files, tc.files)
 			}
 			for _, n := range got.Files {
-				b, err2 := os.ReadFile(n)
+				b, err2 := os.ReadFile(n) //nolint:gosec // Test-owned path.
 				if err2 != nil || string(b) != "media" {
 					t.Fatalf("file %s: %q, %v", n, b, err2)
 				}

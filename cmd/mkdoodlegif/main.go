@@ -146,7 +146,7 @@ func run(ctx context.Context, query, filename string) (err error) {
 			name := fmt.Sprintf("content%d.png", index)
 			index++
 			fmt.Printf("Creating %s\n", name)
-			f, err2 := os.Create(name)
+			f, err2 := os.Create(name) //nolint:gosec // Generated name in the working directory.
 			if err2 != nil {
 				return err2
 			}
@@ -182,7 +182,7 @@ func run(ctx context.Context, query, filename string) (err error) {
 		g.Delay = append(g.Delay, 100)
 	}
 	fmt.Printf("Creating %s\n", filename)
-	f, err := os.Create(filename)
+	f, err := os.Create(filename) //nolint:gosec // The user names the output file.
 	if err != nil {
 		return err
 	}

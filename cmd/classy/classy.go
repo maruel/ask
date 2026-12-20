@@ -366,9 +366,8 @@ func parseRequirements(values stringsFlag) ([]requirement, error) {
 // An unquoted name ends at the first operator. JSON-quoted names can contain operators and preserve
 // whitespace. The value runs to the end, so a choice label can hold an equal sign. It returns false
 // when either side is empty or a quoted name is malformed.
-func cutRequirement(s string) (string, string, string, bool) {
+func cutRequirement(s string) (name, op, value string, ok bool) {
 	s = strings.TrimSpace(s)
-	var name string
 	if strings.HasPrefix(s, `"`) {
 		d := json.NewDecoder(strings.NewReader(s))
 		if err := d.Decode(&name); err != nil || name == "" {
@@ -390,8 +389,8 @@ func cutRequirement(s string) (string, string, string, bool) {
 	if s[0] != '=' && len(s) > 1 && s[1] == '=' {
 		n = 2
 	}
-	op, value := s[:n], strings.TrimSpace(s[n:])
-	return name, op, value, value != ""
+	value = strings.TrimSpace(s[n:])
+	return name, s[:n], value, value != ""
 }
 
 // validateRequirements checks declared questions and labels and stores finite numeric thresholds.
@@ -693,7 +692,7 @@ func loadState(args []string, files stringsFlag) (genai.Message, error) {
 		msg.Requests = append(msg.Requests, requestFromState([]byte(query), "argument"))
 	}
 	for _, n := range files {
-		b, err := os.ReadFile(n)
+		b, err := os.ReadFile(n) //nolint:gosec // The user names the file to read.
 		if err != nil {
 			return msg, err
 		}

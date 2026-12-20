@@ -15,7 +15,9 @@ import (
 )
 
 func TestLoadQuestions(t *testing.T) {
+	t.Parallel()
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
 		data := []struct {
 			name    string
 			nouls   stringsFlag
@@ -91,6 +93,7 @@ func TestLoadQuestions(t *testing.T) {
 		}
 		for _, line := range data {
 			t.Run(line.name, func(t *testing.T) {
+				t.Parallel()
 				q, err := loadQuestions("", line.nouls, line.choices, line.scores)
 				if err != nil {
 					t.Fatal(err)
@@ -106,6 +109,7 @@ func TestLoadQuestions(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		data := []struct {
 			name    string
 			nouls   stringsFlag
@@ -146,6 +150,7 @@ func TestLoadQuestions(t *testing.T) {
 		}
 		for _, line := range data {
 			t.Run(line.name, func(t *testing.T) {
+				t.Parallel()
 				_, err := loadQuestions("", line.nouls, line.choices, line.scores)
 				if err == nil {
 					t.Fatal("expected an error")
@@ -159,7 +164,9 @@ func TestLoadQuestions(t *testing.T) {
 }
 
 func TestQuestionsFromFile(t *testing.T) {
+	t.Parallel()
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
 		// Every criteria form, including the structured content the flags cannot express.
 		content := `{
 			"billing": {"type": "noul", "instructions": "Is this about billing?",
@@ -191,6 +198,7 @@ func TestQuestionsFromFile(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		data := []struct {
 			name    string
 			content string
@@ -219,6 +227,7 @@ func TestQuestionsFromFile(t *testing.T) {
 		}
 		for _, line := range data {
 			t.Run(line.name, func(t *testing.T) {
+				t.Parallel()
 				n := filepath.Join(t.TempDir(), "questions.json")
 				if err := os.WriteFile(n, []byte(line.content), 0o600); err != nil {
 					t.Fatal(err)

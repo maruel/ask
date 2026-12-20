@@ -26,6 +26,7 @@ import (
 // record it again. The recording matches on the request body, so it also asserts the questions and the
 // state that are sent.
 func TestClassify(t *testing.T) {
+	t.Parallel()
 	mode := recorder.ModeRecordOnce
 	if os.Getenv("RECORD") == "all" {
 		mode = recorder.ModeRecordOnly
@@ -44,6 +45,7 @@ func TestClassify(t *testing.T) {
 	}
 
 	t.Run("answers", func(t *testing.T) {
+		t.Parallel()
 		reqs, err := parseRequirements(stringsFlag{"billing>=0.9", "tone=frustrated", "urgency>=2"})
 		if err != nil {
 			t.Fatal(err)
@@ -70,6 +72,7 @@ func TestClassify(t *testing.T) {
 		}
 	})
 	t.Run("json", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := classify(t.Context(), newClient(t, "testdata/"+t.Name(), mode), state(), questions, b, classifyOptions{format: formatJSON}); err != nil {
 			t.Fatal(err)
@@ -84,6 +87,7 @@ func TestClassify(t *testing.T) {
 	})
 	// Output-only cases reuse the answers cassette and never record requests.
 	t.Run("write failure precedes unmet requirements", func(t *testing.T) {
+		t.Parallel()
 		reqs, err := parseRequirements(stringsFlag{"billing<0.1"})
 		if err != nil {
 			t.Fatal(err)
@@ -97,6 +101,7 @@ func TestClassify(t *testing.T) {
 		}
 	})
 	t.Run("jsonl", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := classify(t.Context(), newClient(t, "testdata/TestClassify/answers", recorder.ModeReplayOnly), state(), questions, b, classifyOptions{format: formatJSONL}); err != nil {
 			t.Fatal(err)
@@ -109,6 +114,7 @@ func TestClassify(t *testing.T) {
 		}
 	})
 	t.Run("tsv", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := classify(t.Context(), newClient(t, "testdata/TestClassify/answers", recorder.ModeReplayOnly), state(), questions, b, classifyOptions{format: formatTSV}); err != nil {
 			t.Fatal(err)

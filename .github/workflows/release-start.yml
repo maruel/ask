@@ -61,9 +61,6 @@ jobs:
         run: |
           release_sha=$(go tool release prepare "$VERSION" --commit "$COMMIT" --branch "$RELEASE_BRANCH" --require-ci ci.yml)
           printf 'release_sha=%s\nsign=%s\n' "$release_sha" "$SIGN" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          enable-cache: false
       - name: Build the five CLI archives
         env:
           RELEASE_SHA: ${{ steps.prepare.outputs.release_sha }}
@@ -72,7 +69,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends llvm-18
           fi
-          PATH="/usr/lib/llvm-18/bin:$PATH" uv run --locked python scripts/package_release.py "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
+          PATH="/usr/lib/llvm-18/bin:$PATH" python3 scripts/package_release.py "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
       - uses: actions/upload-artifact@v7
         with:
           retention-days: 1

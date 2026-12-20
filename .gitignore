@@ -2,7 +2,6 @@
 *.jpg
 *.png
 *.txt
-/.custom-gcl.sha
 /.ruff_cache/
 /.venv/
 /codecov

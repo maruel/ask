@@ -15,6 +15,7 @@ import (
 	"github.com/maruel/genai/providers"
 )
 
+//nolint:paralleltest // Registers a provider in the global registry.
 func TestLoadProviderGenAsync(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		errClose := errors.New("close failed")

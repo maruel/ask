@@ -2,10 +2,10 @@
 # Use of this source code is governed under the Apache License, Version 2.0
 # that can be found in the LICENSE file.
 
-# golangci-lint configuration.
-
+# Static analysis and formatting rules for the Go code.
 version: "2"
 run:
+  allow-parallel-runners: true
   tests: true
 linters:
   enable:
@@ -58,6 +58,7 @@ linters:
     - noctx
     - nolintlint
     - nosprintfhostport
+    - paralleltest
     - perfsprint
     - prealloc
     - predeclared
@@ -69,7 +70,6 @@ linters:
     - tparallel
     - unconvert
     - unparam
-    - unused
     - usestdlibvars
     - usetesting
     - wastedassign
@@ -82,7 +82,7 @@ linters:
         settings: {}
       idiomcheck:
         type: module
-        description: Test and set idioms of the owner's Go rules.
+        description: Owner Go idioms for test helpers, sets, test defers and sleeps, method tests, typed constants, test logs and t.Fatal off the test goroutine.
         settings: {}
       methodfilecheck:
         type: module
@@ -90,26 +90,21 @@ linters:
         settings: {}
     exhaustive:
       default-signifies-exhaustive: true
+    funcorder:
+      function: true
     gocritic:
       enabled-tags:
         - diagnostic
         - style
         - performance
-      disabled-checks:
-        - commentedOutCode
-        - exitAfterDefer
-        - unnamedResult
     gosec:
       excludes:
-        - G101
-        - G107
-        - G110
-        - G115
+        # exec.Command runs no shell, and G204 flags every non-constant argument.
+        # G702 still tracks tainted input into commands.
         - G204
-        - G301
-        - G302
-        - G304
-        - G306
+    nolintlint:
+      require-explanation: true
+      require-specific: true
     revive:
       rules:
         - name: exported
@@ -118,3 +113,6 @@ formatters:
   enable:
     - gofmt
     - goimports
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

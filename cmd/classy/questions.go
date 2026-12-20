@@ -23,7 +23,7 @@ import (
 // being {"type", "instructions", "criteria"}. It is the only way to describe the outcomes of a noul
 // question and the options of a choice question with more than one line.
 func questionsFromFile(name string) (genai.Questions, error) {
-	raw, err := os.ReadFile(name)
+	raw, err := os.ReadFile(name) //nolint:gosec // The user names the file to read.
 	if err != nil {
 		return nil, err
 	}
@@ -104,12 +104,12 @@ func parseScore(value string) (string, *genai.Question, error) {
 // "|", so the instructions can hold an "=" and the criteria a ",", which prose has and neither separator
 // does. The criteria are returned as is because each parser splits them further; only the leaves are
 // unescaped.
-func cutQuestion(value, criteria string) (string, string, string, error) {
+func cutQuestion(value, criteria string) (name, instructions, tail string, err error) {
 	name, rest, ok := cutEscaped(value, '=')
 	if !ok {
 		return "", "", "", fmt.Errorf("expected \"<name>=<instructions>|%s\"", criteria)
 	}
-	instructions, tail, ok := cutEscaped(rest, '|')
+	instructions, tail, ok = cutEscaped(rest, '|')
 	if !ok || name == "" || instructions == "" || tail == "" {
 		return "", "", "", fmt.Errorf("expected \"<name>=<instructions>|%s\"", criteria)
 	}
@@ -117,7 +117,7 @@ func cutQuestion(value, criteria string) (string, string, string, error) {
 }
 
 // cutEscaped cuts s around the first sep that a backslash does not escape, like strings.Cut.
-func cutEscaped(s string, sep byte) (string, string, bool) {
+func cutEscaped(s string, sep byte) (before, after string, found bool) {
 	parts := splitEscaped(s, sep, 2)
 	if len(parts) != 2 {
 		return s, "", false

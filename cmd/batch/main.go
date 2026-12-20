@@ -116,7 +116,7 @@ func cmdEnqueue(args []string) (err error) {
 		}
 	}()
 	for _, n := range files {
-		f, err2 := os.Open(n)
+		f, err2 := os.Open(n) //nolint:gosec // The user names the file to read.
 		if err2 != nil {
 			return err2
 		}
@@ -208,7 +208,7 @@ func cmdGet(args []string) (err error) {
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(n, d, 0o644); err != nil {
+			if err := os.WriteFile(n, d, 0o644); err != nil { //nolint:gosec // Downloads are ordinary user files.
 				return err
 			}
 		}

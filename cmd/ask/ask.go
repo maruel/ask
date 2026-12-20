@@ -47,69 +47,6 @@ func (s *stringsFlag) String() string {
 	return strings.Join([]string(*s), ", ")
 }
 
-func loadProvider(ctx context.Context, provider string, opts ...genai.ProviderOption) (genai.Provider, error) {
-	if provider == "" {
-		provs := providers.Available(ctx)
-		if len(provs) == 0 {
-			return nil, errors.New("no providers available, make sure to set an FOO_API_KEY env var or install pi/codex/opencode/claude")
-		}
-		// If there's only one, use it directly.
-		if len(provs) == 1 {
-			for name, cfg := range provs {
-				c, err := cfg.Factory(ctx, filterOpts(cfg.IsCLI, opts)...)
-				if err != nil {
-					return nil, fmt.Errorf("failed to connect to provider %q: %w", name, err)
-				}
-				return adapters.WrapReasoning(c), nil
-			}
-		}
-		// Prefer CLI-based providers, then first alphabetically.
-		order := append([]string{"pi", "codex", "opencode", "claudecode"}, slices.Sorted(maps.Keys(provs))...)
-		for _, name := range order {
-			cfg, ok := provs[name]
-			if !ok {
-				continue
-			}
-			c, err := cfg.Factory(ctx, filterOpts(cfg.IsCLI, opts)...)
-			if err != nil {
-				slog.Debug("provider skipped", "provider", name, "error", err)
-				continue
-			}
-			return adapters.WrapReasoning(c), nil
-		}
-		return nil, errors.New("no providers could be loaded with the given options")
-	}
-	cfg := providers.All[provider]
-	if cfg.Factory == nil {
-		return nil, fmt.Errorf("unknown provider %q", provider)
-	}
-	c, err := cfg.Factory(ctx, filterOpts(cfg.IsCLI, opts)...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect to provider %q: %w", provider, err)
-	}
-	return adapters.WrapReasoning(c), nil
-}
-
-// filterOpts returns opts appropriate for the provider kind.
-// CLI providers use ProviderOptionStarterWrapper; HTTP providers use ProviderOptionTransportWrapper.
-func filterOpts(isCLI bool, opts []genai.ProviderOption) []genai.ProviderOption {
-	out := make([]genai.ProviderOption, 0, len(opts))
-	for _, o := range opts {
-		switch o.(type) {
-		case genai.ProviderOptionTransportWrapper:
-			if isCLI {
-				continue
-			}
-		case genai.ProviderOptionStarterWrapper:
-			if !isCLI {
-				continue
-			}
-		}
-		out = append(out, o)
-	}
-	return out
-}
-
 const (
 	reset   = "\x1b[0m"
 	hiblack = "\x1b[90m"
@@ -322,6 +259,69 @@ func Main() (err error) {
 	return err
 }
 
+func loadProvider(ctx context.Context, provider string, opts ...genai.ProviderOption) (genai.Provider, error) {
+	if provider == "" {
+		provs := providers.Available(ctx)
+		if len(provs) == 0 {
+			return nil, errors.New("no providers available, make sure to set an FOO_API_KEY env var or install pi/codex/opencode/claude")
+		}
+		// If there's only one, use it directly.
+		if len(provs) == 1 {
+			for name, cfg := range provs {
+				c, err := cfg.Factory(ctx, filterOpts(cfg.IsCLI, opts)...)
+				if err != nil {
+					return nil, fmt.Errorf("failed to connect to provider %q: %w", name, err)
+				}
+				return adapters.WrapReasoning(c), nil
+			}
+		}
+		// Prefer CLI-based providers, then first alphabetically.
+		order := append([]string{"pi", "codex", "opencode", "claudecode"}, slices.Sorted(maps.Keys(provs))...)
+		for _, name := range order {
+			cfg, ok := provs[name]
+			if !ok {
+				continue
+			}
+			c, err := cfg.Factory(ctx, filterOpts(cfg.IsCLI, opts)...)
+			if err != nil {
+				slog.Debug("provider skipped", "provider", name, "error", err)
+				continue
+			}
+			return adapters.WrapReasoning(c), nil
+		}
+		return nil, errors.New("no providers could be loaded with the given options")
+	}
+	cfg := providers.All[provider]
+	if cfg.Factory == nil {
+		return nil, fmt.Errorf("unknown provider %q", provider)
+	}
+	c, err := cfg.Factory(ctx, filterOpts(cfg.IsCLI, opts)...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to provider %q: %w", provider, err)
+	}
+	return adapters.WrapReasoning(c), nil
+}
+
+// filterOpts returns opts appropriate for the provider kind.
+// CLI providers use ProviderOptionStarterWrapper; HTTP providers use ProviderOptionTransportWrapper.
+func filterOpts(isCLI bool, opts []genai.ProviderOption) []genai.ProviderOption {
+	out := make([]genai.ProviderOption, 0, len(opts))
+	for _, o := range opts {
+		switch o.(type) {
+		case genai.ProviderOptionTransportWrapper:
+			if isCLI {
+				continue
+			}
+		case genai.ProviderOptionStarterWrapper:
+			if !isCLI {
+				continue
+			}
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
 // validateListModels rejects the flags that make no sense with -list-models.
 //
 // explicit holds the flags set on the command line, so that a value coming from an environment variable,
@@ -477,7 +477,7 @@ func sendRequest(ctx context.Context, c genai.Provider, args []string, files str
 			userMsg.Requests = append(userMsg.Requests, genai.Request{Doc: genai.Doc{URL: n}})
 			continue
 		}
-		f, err := os.Open(n)
+		f, err := os.Open(n) //nolint:gosec // The user names the file to read.
 		if err != nil {
 			return err
 		}
@@ -557,7 +557,7 @@ func execRequest(ctx context.Context, c genai.Provider, msgs genai.Messages, gen
 			err = errors.Join(err, err2)
 			break
 		}
-		if err2 := os.WriteFile(n, b, 0o644); err2 != nil {
+		if err2 := os.WriteFile(n, b, 0o644); err2 != nil { //nolint:gosec // Downloads are ordinary user files.
 			err = errors.Join(err, err2)
 			break
 		}

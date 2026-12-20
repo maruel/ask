@@ -22,7 +22,9 @@ import (
 )
 
 func TestLoadState(t *testing.T) {
+	t.Parallel()
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
 		n := filepath.Join(t.TempDir(), "ticket.json")
 		if err := os.WriteFile(n, []byte("  {\"subject\": \"charged twice\"}\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -43,6 +45,7 @@ func TestLoadState(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		if _, err := loadState(nil, nil); err == nil {
 			t.Fatal("expected an error")
 		}
@@ -50,6 +53,7 @@ func TestLoadState(t *testing.T) {
 }
 
 func TestKnownSystemOneProviders(t *testing.T) {
+	t.Parallel()
 	known := knownSystemOneProviders(t.Context())
 	want := []string{"cloudflare", "llamacpp", "ollama", "typesafe"}
 	if !slices.Equal(known, want) {
@@ -57,6 +61,7 @@ func TestKnownSystemOneProviders(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // A subtest calls t.Setenv.
 func TestLoadProvider(t *testing.T) {
 	ctx := t.Context()
 	t.Run("unknown provider", func(t *testing.T) {
@@ -82,6 +87,7 @@ func TestLoadProvider(t *testing.T) {
 }
 
 func TestIsImageFile(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		filename string
 		want     bool
@@ -105,7 +111,9 @@ func TestIsImageFile(t *testing.T) {
 }
 
 func TestStateFromMessage(t *testing.T) {
+	t.Parallel()
 	t.Run("text only", func(t *testing.T) {
+		t.Parallel()
 		msg := &genai.Message{
 			Requests: []genai.Request{{Text: "hello world"}},
 		}
@@ -122,6 +130,7 @@ func TestStateFromMessage(t *testing.T) {
 	})
 
 	t.Run("json doc", func(t *testing.T) {
+		t.Parallel()
 		msg := &genai.Message{
 			Requests: []genai.Request{
 				{Doc: genai.Doc{Filename: "state.json", Src: bytes.NewReader([]byte(`{"key":"value"}`))}},
@@ -141,6 +150,7 @@ func TestStateFromMessage(t *testing.T) {
 	})
 
 	t.Run("image doc", func(t *testing.T) {
+		t.Parallel()
 		msg := &genai.Message{
 			Requests: []genai.Request{
 				{Doc: genai.Doc{Filename: "image.png", Src: bytes.NewReader([]byte("fake png"))}},
@@ -162,6 +172,7 @@ func TestStateFromMessage(t *testing.T) {
 	})
 
 	t.Run("mixed text and image", func(t *testing.T) {
+		t.Parallel()
 		msg := &genai.Message{
 			Requests: []genai.Request{
 				{Text: "describe this"},
@@ -181,6 +192,7 @@ func TestStateFromMessage(t *testing.T) {
 	})
 
 	t.Run("conversation rejected", func(t *testing.T) {
+		t.Parallel()
 		msg := &genai.Message{
 			Requests: []genai.Request{{Text: "prompt"}},
 			Replies:  []genai.Reply{{Text: "response"}},
@@ -192,6 +204,7 @@ func TestStateFromMessage(t *testing.T) {
 	})
 
 	t.Run("invalid doc type", func(t *testing.T) {
+		t.Parallel()
 		msg := &genai.Message{
 			Requests: []genai.Request{
 				{Doc: genai.Doc{Filename: "data.txt", Src: bytes.NewReader([]byte("plain text"))}},
@@ -205,6 +218,7 @@ func TestStateFromMessage(t *testing.T) {
 }
 
 func TestRequestFromState(t *testing.T) {
+	t.Parallel()
 	data := []struct {
 		name  string
 		state string
@@ -223,6 +237,7 @@ func TestRequestFromState(t *testing.T) {
 	}
 	for _, line := range data {
 		t.Run(line.name, func(t *testing.T) {
+			t.Parallel()
 			r := requestFromState([]byte(line.state), line.name)
 			if got := !r.Doc.IsZero(); got != line.doc {
 				t.Fatalf("got a document: %t, want %t", got, line.doc)
@@ -232,6 +247,7 @@ func TestRequestFromState(t *testing.T) {
 }
 
 func TestPrintAnswers(t *testing.T) {
+	t.Parallel()
 	answers := genai.Answers{
 		"billing": {Type: genai.QuestionNoul, Noul: 0.99},
 		"tone": {
@@ -246,6 +262,7 @@ func TestPrintAnswers(t *testing.T) {
 		"mystery": {Type: "quantum"},
 	}
 	t.Run("verbose", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := printAnswers(b, answers, false); err != nil {
 			t.Fatal(err)
@@ -264,6 +281,7 @@ func TestPrintAnswers(t *testing.T) {
 		}
 	})
 	t.Run("quiet", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := printAnswers(b, answers, true); err != nil {
 			t.Fatal(err)
@@ -279,6 +297,7 @@ func TestPrintAnswers(t *testing.T) {
 }
 
 func TestValidateFormat(t *testing.T) {
+	t.Parallel()
 	for _, f := range formats {
 		if err := validateFormat(f); err != nil {
 			t.Fatalf("%q: %v", f, err)
@@ -294,6 +313,7 @@ func TestValidateFormat(t *testing.T) {
 }
 
 func TestPrintAnswersFormats(t *testing.T) {
+	t.Parallel()
 	answers := genai.Answers{
 		"billing": {Type: genai.QuestionNoul, Noul: 0.99},
 		"tone": {
@@ -308,6 +328,7 @@ func TestPrintAnswersFormats(t *testing.T) {
 		"mystery": {Type: "quantum"},
 	}
 	t.Run("jsonl", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := printAnswersJSONL(b, answers, false); err != nil {
 			t.Fatal(err)
@@ -321,6 +342,7 @@ func TestPrintAnswersFormats(t *testing.T) {
 		}
 	})
 	t.Run("jsonl quiet", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := printAnswersJSONL(b, answers, true); err != nil {
 			t.Fatal(err)
@@ -334,6 +356,7 @@ func TestPrintAnswersFormats(t *testing.T) {
 		}
 	})
 	t.Run("tsv", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := printAnswersTSV(b, answers); err != nil {
 			t.Fatal(err)
@@ -347,6 +370,7 @@ func TestPrintAnswersFormats(t *testing.T) {
 		}
 	})
 	t.Run("tsv escapes", func(t *testing.T) {
+		t.Parallel()
 		b := &bytes.Buffer{}
 		if err := printAnswersTSV(b, genai.Answers{
 			"a\tb": {Type: genai.QuestionChoice, Choice: "x\ny", Confidence: 0.5},
@@ -361,6 +385,7 @@ func TestPrintAnswersFormats(t *testing.T) {
 }
 
 func TestParseRequirements(t *testing.T) {
+	t.Parallel()
 	data := []struct {
 		name     string
 		in       string
@@ -381,6 +406,7 @@ func TestParseRequirements(t *testing.T) {
 	}
 	for _, line := range data {
 		t.Run(line.name, func(t *testing.T) {
+			t.Parallel()
 			reqs, err := parseRequirements(stringsFlag{line.in})
 			if err != nil {
 				t.Fatal(err)
@@ -396,8 +422,10 @@ func TestParseRequirements(t *testing.T) {
 }
 
 func TestParseRequirementsError(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"", "billing", ">=0.9", "billing>=", "billing<", `"unterminated=1`, `"name"junk=1`, `""=1`, `"name"=`, `"bad\q"=1`, `tone="unterminated`, `tone="calm"extra`, `tone="bad\q"`} {
 		t.Run(in, func(t *testing.T) {
+			t.Parallel()
 			if _, err := parseRequirements(stringsFlag{in}); err == nil {
 				t.Fatal("expected an error")
 			}
@@ -406,6 +434,7 @@ func TestParseRequirementsError(t *testing.T) {
 }
 
 func TestValidateRequirements(t *testing.T) {
+	t.Parallel()
 	questions := genai.Questions{
 		"billing": {Type: genai.QuestionNoul, Instructions: genai.Text("Is this about billing?")},
 		"tone": {
@@ -418,6 +447,7 @@ func TestValidateRequirements(t *testing.T) {
 		},
 	}
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
 		reqs, err := parseRequirements(stringsFlag{"billing>=0.9", "tone=calm", "urgency>2"})
 		if err != nil {
 			t.Fatal(err)
@@ -427,6 +457,7 @@ func TestValidateRequirements(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		data := []struct {
 			in   string
 			want string
@@ -441,6 +472,7 @@ func TestValidateRequirements(t *testing.T) {
 		}
 		for _, line := range data {
 			t.Run(line.in, func(t *testing.T) {
+				t.Parallel()
 				reqs, err := parseRequirements(stringsFlag{line.in})
 				if err != nil {
 					t.Fatal(err)
@@ -458,6 +490,7 @@ func TestValidateRequirements(t *testing.T) {
 }
 
 func TestUnmetRequirements(t *testing.T) {
+	t.Parallel()
 	answers := genai.Answers{
 		"billing": {Type: genai.QuestionNoul, Noul: 0.99},
 		"tone":    {Type: genai.QuestionChoice, Choice: "calm", Confidence: 0.84},
@@ -481,12 +514,14 @@ func TestUnmetRequirements(t *testing.T) {
 		return reqs
 	}
 	t.Run("met", func(t *testing.T) {
+		t.Parallel()
 		reqs := parse(t, "billing>=0.9", "tone=calm", "urgency>=1.5")
 		if got := unmetRequirements(reqs, answers, 0.5); len(got) != 0 {
 			t.Fatalf("got %q, want none", got)
 		}
 	})
 	t.Run("unmet", func(t *testing.T) {
+		t.Parallel()
 		reqs := parse(t, "billing>=0.999", "tone=frustrated", "urgency>=2")
 		want := "billing: 99% yes, want >= 0.999\n" +
 			"tone: calm, want frustrated\n" +
@@ -496,6 +531,7 @@ func TestUnmetRequirements(t *testing.T) {
 		}
 	})
 	t.Run("missing answer", func(t *testing.T) {
+		t.Parallel()
 		reqs := parse(t, "billing>=0.9")
 		want := "billing: no answer"
 		if got := strings.Join(unmetRequirements(reqs, genai.Answers{}, 0), "\n"); got != want {
@@ -503,6 +539,7 @@ func TestUnmetRequirements(t *testing.T) {
 		}
 	})
 	t.Run("min confidence", func(t *testing.T) {
+		t.Parallel()
 		want := "urgency: 61% confidence, want at least 70%"
 		if got := strings.Join(unmetRequirements(nil, answers, 0.7), "\n"); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
@@ -511,10 +548,12 @@ func TestUnmetRequirements(t *testing.T) {
 }
 
 func TestRequirementsExitError(t *testing.T) {
+	t.Parallel()
 	answers := genai.Answers{
 		"tone": {Type: genai.QuestionChoice, Choice: "angry", Confidence: 0.4},
 	}
 	t.Run("unmet", func(t *testing.T) {
+		t.Parallel()
 		reqs, err := parseRequirements(stringsFlag{"tone=calm"})
 		if err != nil {
 			t.Fatal(err)
@@ -529,14 +568,16 @@ func TestRequirementsExitError(t *testing.T) {
 		}
 	})
 	t.Run("met", func(t *testing.T) {
+		t.Parallel()
 		if err := requirementsExitError(nil, answers, 0); err != nil {
 			t.Fatalf("got %v, want nil", err)
 		}
 	})
 }
 
+//nolint:paralleltest // Main reads and replaces process-wide flags, arguments and logger.
 func TestMainRequirements(t *testing.T) {
-	args, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default()
+	args, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default() //nolint:idiomcheck // Restores the logger that Main replaces.
 	t.Cleanup(func() {
 		os.Args, flag.CommandLine, flag.Usage = args, flags, usage
 		slog.SetDefault(logger)
@@ -553,10 +594,11 @@ func TestMainRequirements(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // Main reads and replaces process-wide flags, arguments and logger.
 func TestMainMinConfidence(t *testing.T) {
 	for _, value := range []string{"NaN", "+Inf", "-Inf", "-0.1", "1.1"} {
 		t.Run(value, func(t *testing.T) {
-			args, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default()
+			args, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default() //nolint:idiomcheck // Restores the logger that Main replaces.
 			t.Cleanup(func() {
 				os.Args, flag.CommandLine, flag.Usage = args, flags, usage
 				slog.SetDefault(logger)
@@ -571,6 +613,7 @@ func TestMainMinConfidence(t *testing.T) {
 }
 
 func TestRequirementsQuotedNames(t *testing.T) {
+	t.Parallel()
 	n := filepath.Join(t.TempDir(), "questions.json")
 	if err := os.WriteFile(n, []byte(`{
 		"a=b": {"type":"choice", "instructions":"Tone?", "criteria":{" calm ":null}},
@@ -615,8 +658,10 @@ func (failingWriter) Write([]byte) (int, error) {
 }
 
 func TestPrintAnswersWriteError(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []genai.QuestionType{genai.QuestionNoul, genai.QuestionChoice, genai.QuestionScore, "unknown"} {
 		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
 			answers := genai.Answers{"q": {Type: kind}}
 			for _, quiet := range []bool{false, true} {
 				if err := printAnswers(failingWriter{}, answers, quiet); !errors.Is(err, io.ErrClosedPipe) {
@@ -639,6 +684,7 @@ func (c *closeErrorProvider) Close() error {
 }
 
 func TestCloseProvider(t *testing.T) {
+	t.Parallel()
 	requirement := &exitError{code: exitRequirementsNotMet, err: errors.New("unmet requirement")}
 	shutdown := errors.New("provider close failed")
 	for _, tc := range []struct {
@@ -653,6 +699,7 @@ func TestCloseProvider(t *testing.T) {
 		{name: "requirement and shutdown", err: requirement, closeErr: shutdown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			err := closeProvider(&closeErrorProvider{err: tc.closeErr}, tc.err)
 			if ee, ok := errors.AsType[*exitError](err); ok != tc.wantRequirement || (ok && ee.code != 3) {
 				t.Fatalf("got %v, want requirement exit status=%v", err, tc.wantRequirement)
