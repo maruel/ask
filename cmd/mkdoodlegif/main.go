@@ -2,6 +2,8 @@
 // Use of this source code is governed under the Apache License, Version 2.0
 // that can be found in the LICENSE file.
 
+// mkdoodlegif CLI: Gemini image generation, prompt to animated doodle GIF, frame trimming
+
 // Command mkdoodlegif generates animated doodle GIFs from text prompts using Gemini.
 
 package main

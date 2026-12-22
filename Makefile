@@ -1,4 +1,4 @@
-# Verify and test the ask command-line tools and AGENTS.md index.
+# Verify and test the ask command-line tools and file index.
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 

@@ -2,6 +2,8 @@
 // Use of this source code is governed under the Apache License, Version 2.0
 // that can be found in the LICENSE file.
 
+// batch CLI: enqueue and get batch jobs, async-capable providers, result polling
+
 // Command batch enqueues or retrieve batched job.
 package main
 

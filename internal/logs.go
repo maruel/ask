@@ -2,6 +2,8 @@
 // Use of this source code is governed under the Apache License, Version 2.0
 // that can be found in the LICENSE file.
 
+// CLI setup: tint slog handler, log level, SIGINT/SIGTERM cancellable context
+
 // Package internal provides logging initialization and signal handling.
 package internal
 
