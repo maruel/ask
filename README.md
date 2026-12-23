@@ -382,15 +382,37 @@ ask -p gemini -timeout 10m "Analyze this video and summarize it"
 question. Decision models evaluate probabilities and ratings rather than generating text: `ask` streams an
 answer, `classy` returns numbers you can act on.
 
-Supported decision backends:
-- **TypeSafe** (`typesafe`): 💡 Set [`TYPESAFE_API_KEY`](https://console.typesafe.ai/settings/keys).
-- **Cloudflare Workers AI** (`cloudflare`): 💡 Set [`CLOUDFLARE_API_KEY`](https://dash.cloudflare.com/profile/api-tokens) and `CLOUDFLARE_ACCOUNT_ID`.
-- **Ollama** (`ollama`): Runs locally via Ollama (`ollama serve`).
-- **llama.cpp** (`llamacpp`): Runs locally via `llama-server`.
+`classy` uses the backend named by `-provider` or `CLASSY_PROVIDER`. Without one, it selects the first hosted backend
+whose API key is set, in this order:
 
-Select a provider with `-p` / `-provider` or `CLASSY_PROVIDER`. If omitted, `classy` automatically detects
-available decision providers. Specify a model with `-m` / `-model` or `CLASSY_MODEL`. Use `-r` / `-remote`
-or `CLASSY_REMOTE` to specify a remote backend endpoint for local servers.
+| Priority | Backend | Selected when |
+| --- | --- | --- |
+| 1 | Google's Gemini (`gemini`) | [`GEMINI_API_KEY`](https://aistudio.google.com/apikey) is set |
+| 2 | TypeSafe (`typesafe`) | [`TYPESAFE_API_KEY`](https://console.typesafe.ai/settings/keys) is set |
+| 3 | Cloudflare Workers AI (`cloudflare`) | [`CLOUDFLARE_API_KEY`](https://dash.cloudflare.com/profile/api-tokens) is set; `CLOUDFLARE_ACCOUNT_ID` is required too |
+| 4 | OpenAI (`openai`) | [`OPENAI_API_KEY`](https://platform.openai.com/settings/organization/api-keys) is set |
+
+OpenAI is last because its decision model was the least reliable in our measurement, a single task that tells sentences
+from topic lists. When the selected backend fails, `classy` fails instead of trying the next one.
+
+llama.cpp (`llamacpp`) and Ollama (`ollama`) are never selected automatically. Name the one to use, and set the URL when
+it is not the default local one:
+
+```bash
+export CLASSY_PROVIDER=llamacpp
+export CLASSY_REMOTE=http://my-server.local:8080
+export CLASSY_API_KEY_NAME=MY_SERVER_KEY  # Only when the server requires a key.
+classy -noul 'spam=Is this spam?' "buy now"
+```
+
+Each flag has an environment variable that sets its default value:
+
+| Flag | Variable | Value |
+| --- | --- | --- |
+| `-p`, `-provider` | `CLASSY_PROVIDER` | Backend to use; disables the auto-detection |
+| `-m`, `-model` | `CLASSY_MODEL` | Model to use; set the provider too, since model names are specific to a backend |
+| `-r`, `-remote` | `CLASSY_REMOTE` | URL of the backend, only with a provider: e.g. `http://localhost:8080` for llama.cpp or `http://localhost:11434` for Ollama. `gemini` and `cloudflare` reject it: clear it and `CLASSY_API_KEY_NAME` to use them |
+| `-api-key-name` | `CLASSY_API_KEY_NAME` | Name of the environment variable holding the key sent as `Authorization: Bearer <key>` |
 
 Three kinds of questions:
 
@@ -433,7 +455,7 @@ This may print:
 
 The state is the arguments, the `-f` files and stdin. A part that is a JSON object or array is sent as
 structured data, image files (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`) are sent as attachments (supported
-by Cloudflare, Ollama, and llama.cpp), and anything else is sent as text:
+by Gemini, OpenAI, Cloudflare, Ollama, and llama.cpp), and anything else is sent as text:
 
 ```bash
 jq '{subject, body}' ticket.json | classy -json -noul 'billing=Is this about billing?'

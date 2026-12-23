@@ -8,10 +8,15 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,35 +59,111 @@ func TestLoadState(t *testing.T) {
 
 func TestKnownSystemOneProviders(t *testing.T) {
 	t.Parallel()
-	known := knownSystemOneProviders(t.Context())
-	want := []string{"cloudflare", "llamacpp", "ollama", "typesafe"}
+	known := knownSystemOneProviders()
+	want := []string{"cloudflare", "gemini", "llamacpp", "ollama", "openai", "openairesponses", "typesafe"}
 	if !slices.Equal(known, want) {
 		t.Fatalf("got %v, want %v", known, want)
 	}
 }
 
-//nolint:paralleltest // A subtest calls t.Setenv.
+//nolint:paralleltest // Subtests call t.Setenv.
 func TestLoadProvider(t *testing.T) {
 	ctx := t.Context()
-	t.Run("unknown provider", func(t *testing.T) {
-		_, err := loadProvider(ctx, "nonexistent", "", nil)
-		if err == nil || !strings.Contains(err.Error(), "unknown provider \"nonexistent\"") {
-			t.Fatalf("got error %v, want unknown provider error", err)
-		}
+	// wrapper is what -v, -record and -api-key-name add; it must not change the selection.
+	wrapper := []genai.ProviderOption{genai.ProviderOptionTransportWrapper(func(h http.RoundTripper) http.RoundTripper { return h })}
+	t.Run("valid", func(t *testing.T) {
+		t.Run("hosted", func(t *testing.T) {
+			data := []struct {
+				name    string
+				backend []string
+				want    string
+			}{
+				{name: "all", backend: []string{"gemini", "typesafe", "cloudflare", "openai"}, want: "gemini"},
+				{name: "no gemini", backend: []string{"typesafe", "cloudflare", "openai"}, want: "typesafe"},
+				{name: "cloudflare openai", backend: []string{"cloudflare", "openai"}, want: "cloudflare"},
+				{name: "openai alone", backend: []string{"openai"}, want: "openairesponses"},
+			}
+			for _, line := range data {
+				for _, opts := range [][]genai.ProviderOption{nil, wrapper} {
+					t.Run(fmt.Sprintf("%s/%d options", line.name, len(opts)), func(t *testing.T) {
+						setBackends(t, line.backend...)
+						if got := loadedName(ctx, t, "", opts); got != line.want {
+							t.Fatalf("got %q, want %q", got, line.want)
+						}
+					})
+				}
+			}
+		})
+		t.Run("default model", func(t *testing.T) {
+			setBackends(t, "gemini")
+			const list = `{"models":[{"name":"models/gemini-decision-1","supportedGenerationMethods":["createDecision"]},{"name":"models/gemini-decision-2","supportedGenerationMethods":["createDecision"]}]}`
+			c, err := loadProvider(ctx, "", "", "", []genai.ProviderOption{genai.ProviderOptionTransportWrapper(func(http.RoundTripper) http.RoundTripper {
+				return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(list)), Request: r}, nil
+				})
+			})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.ModelID(); got != "gemini-decision-2" {
+				t.Errorf("got %q, want the newest decision model", got)
+			}
+			if err := c.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+		t.Run("explicit provider wins", func(t *testing.T) {
+			setBackends(t, "gemini", "openai", "typesafe", "cloudflare")
+			for _, want := range []string{"cloudflare", "typesafe"} {
+				if got := loadedName(ctx, t, want, nil); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+			}
+		})
 	})
-	t.Run("unsupported provider", func(t *testing.T) {
-		_, err := loadProvider(ctx, "openai", "", nil)
-		if err == nil || !strings.Contains(err.Error(), "doesn't support System One") {
-			t.Fatalf("got error %v, want unsupported System One error", err)
-		}
-	})
-	t.Run("valid provider without key", func(t *testing.T) {
-		t.Setenv("CLOUDFLARE_API_KEY", "")
-		t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
-		_, err := loadProvider(ctx, "cloudflare", "", nil)
-		if err == nil || !strings.Contains(err.Error(), "failed to connect to provider \"cloudflare\"") {
-			t.Fatalf("got error %v, want connection error", err)
-		}
+	t.Run("error", func(t *testing.T) {
+		t.Run("nothing configured", func(t *testing.T) {
+			setBackends(t)
+			_, err := loadProvider(ctx, "", "", "", wrapper)
+			if err == nil || !strings.Contains(err.Error(), "no System One decision providers available") {
+				t.Fatalf("got error %v, want no provider error", err)
+			}
+		})
+		t.Run("first backend fails", func(t *testing.T) {
+			setBackends(t, "cloudflare", "openai")
+			t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
+			_, err := loadProvider(ctx, "", "m1", "", nil)
+			if err == nil || !strings.Contains(err.Error(), "failed to connect to provider \"cloudflare\"") {
+				t.Fatalf("got error %v, want no fallback to openai", err)
+			}
+		})
+		t.Run("remote without provider", func(t *testing.T) {
+			setBackends(t, "gemini")
+			_, err := loadProvider(ctx, "", "m1", "http://localhost:8080", nil)
+			if err == nil || !strings.Contains(err.Error(), "-remote requires -provider") {
+				t.Fatalf("got error %v, want -provider to be required", err)
+			}
+		})
+		t.Run("unknown provider", func(t *testing.T) {
+			_, err := loadProvider(ctx, "nonexistent", "", "", nil)
+			if err == nil || !strings.Contains(err.Error(), "unknown provider \"nonexistent\"") {
+				t.Fatalf("got error %v, want unknown provider error", err)
+			}
+		})
+		t.Run("unsupported provider", func(t *testing.T) {
+			t.Setenv("ANTHROPIC_API_KEY", "fake")
+			_, err := loadProvider(ctx, "anthropic", "", "", nil)
+			if err == nil || !strings.Contains(err.Error(), "doesn't support System One") {
+				t.Fatalf("got error %v, want unsupported System One error", err)
+			}
+		})
+		t.Run("provider without key", func(t *testing.T) {
+			setBackends(t)
+			_, err := loadProvider(ctx, "cloudflare", "", "", nil)
+			if err == nil || !strings.Contains(err.Error(), "failed to connect to provider \"cloudflare\"") {
+				t.Fatalf("got error %v, want connection error", err)
+			}
+		})
 	})
 }
 
@@ -575,17 +656,10 @@ func TestRequirementsExitError(t *testing.T) {
 	})
 }
 
-//nolint:paralleltest // Main reads and replaces process-wide flags, arguments and logger.
 func TestMainRequirements(t *testing.T) {
-	args, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default() //nolint:idiomcheck // Restores the logger that Main replaces.
-	t.Cleanup(func() {
-		os.Args, flag.CommandLine, flag.Usage = args, flags, usage
-		slog.SetDefault(logger)
-	})
+	t.Setenv("CLASSY_API_KEY_NAME", "")
 	// No state or provider is available. Invalid labels must fail before either is loaded.
-	os.Args = []string{"classy", "-choice", "tone=Tone?|calm|angry", "-require", "tone=frustrated"}
-	flag.CommandLine = flag.NewFlagSet("classy", flag.ContinueOnError)
-	err := Main()
+	err := runMain(t, "-choice", "tone=Tone?|calm|angry", "-require", "tone=frustrated")
 	if err == nil || err.Error() != `-require "tone=frustrated": no choice labeled "frustrated" for question "tone"` {
 		t.Fatalf("got %v, want invalid choice label error", err)
 	}
@@ -594,18 +668,49 @@ func TestMainRequirements(t *testing.T) {
 	}
 }
 
+func TestMainEnvironment(t *testing.T) {
+	var auth, model string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		var req struct {
+			Model string `json:"model"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		model = req.Model
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"model":"m1","answers":{"spam":{"type":"noul","noul":0.5}},"usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	t.Cleanup(s.Close)
+	setBackends(t, "gemini", "typesafe")
+	t.Setenv("CLASSY_PROVIDER", "typesafe")
+	t.Setenv("CLASSY_MODEL", "m1")
+	t.Setenv("CLASSY_REMOTE", s.URL)
+	t.Setenv("CLASSY_API_KEY_NAME", "CLASSY_TEST_KEY")
+	t.Run("valid", func(t *testing.T) {
+		t.Setenv("CLASSY_TEST_KEY", "secret")
+		if err := runMain(t, "-noul", "spam=Is this spam?", "buy now"); err != nil {
+			t.Fatal(err)
+		}
+		if auth != "Bearer secret" || model != "m1" {
+			t.Fatalf("got authorization %q and model %q, want the CLASSY_* values", auth, model)
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Setenv("CLASSY_TEST_KEY", "")
+		if err := runMain(t, "-noul", "spam=Is this spam?", "buy now"); err == nil || err.Error() != "environment variable CLASSY_TEST_KEY named by -api-key-name is empty" {
+			t.Fatalf("got %v, want empty key error", err)
+		}
+	})
+}
+
 //nolint:paralleltest // Main reads and replaces process-wide flags, arguments and logger.
 func TestMainMinConfidence(t *testing.T) {
+	t.Setenv("CLASSY_API_KEY_NAME", "")
 	for _, value := range []string{"NaN", "+Inf", "-Inf", "-0.1", "1.1"} {
 		t.Run(value, func(t *testing.T) {
-			args, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default() //nolint:idiomcheck // Restores the logger that Main replaces.
-			t.Cleanup(func() {
-				os.Args, flag.CommandLine, flag.Usage = args, flags, usage
-				slog.SetDefault(logger)
-			})
-			os.Args = []string{"classy", "-min-confidence", value}
-			flag.CommandLine = flag.NewFlagSet("classy", flag.ContinueOnError)
-			if err := Main(); err == nil || !strings.Contains(err.Error(), "-min-confidence must be between 0 and 1") {
+			if err := runMain(t, "-min-confidence", value); err == nil || !strings.Contains(err.Error(), "-min-confidence must be between 0 and 1") {
 				t.Fatalf("got %v, want invalid confidence error", err)
 			}
 		})
@@ -715,4 +820,54 @@ func TestCloseProvider(t *testing.T) {
 			}
 		})
 	}
+}
+
+// runMain runs Main with these arguments and restores the process-wide state it replaces.
+func runMain(t *testing.T, args ...string) error {
+	old, flags, usage, logger := os.Args, flag.CommandLine, flag.Usage, slog.Default() //nolint:idiomcheck // Restores the logger that Main replaces.
+	t.Cleanup(func() {
+		os.Args, flag.CommandLine, flag.Usage = old, flags, usage
+		slog.SetDefault(logger)
+	})
+	os.Args = append([]string{"classy"}, args...)
+	flag.CommandLine = flag.NewFlagSet("classy", flag.ContinueOnError)
+	return Main()
+}
+
+// setBackends configures only the named hosted backends, whatever the ambient environment is.
+func setBackends(t *testing.T, names ...string) {
+	for name, vars := range map[string][]string{
+		"cloudflare": {"CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID"},
+		"gemini":     {"GEMINI_API_KEY"},
+		"llamacpp":   {"LLAMA_API_KEY"},
+		"ollama":     {"OLLAMA_API_KEY"},
+		"openai":     {"OPENAI_API_KEY"},
+		"typesafe":   {"TYPESAFE_API_KEY"},
+	} {
+		v := ""
+		if slices.Contains(names, name) {
+			v = "fake"
+		}
+		for _, k := range vars {
+			t.Setenv(k, v)
+		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// loadedName returns the name of the provider that loadProvider selects.
+//
+// The model is explicit because selecting the default one lists the models of the hosted backend.
+func loadedName(ctx context.Context, t *testing.T, provider string, opts []genai.ProviderOption) string {
+	c, err := loadProvider(ctx, provider, "m1", "", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return c.Name()
 }

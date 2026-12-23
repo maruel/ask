@@ -83,15 +83,21 @@ func Main() (err error) {
 		_, _ = fmt.Fprintf(w, "  and score answer to be at least that confident, from 0 to 1.\n")
 		_, _ = fmt.Fprintf(w, "  An unmet requirement prints the answers, reports each unmet requirement on\n")
 		_, _ = fmt.Fprintf(w, "  stderr and exits with code %d.\n", exitRequirementsNotMet)
+		_, _ = fmt.Fprintf(w, "\nBackend auto-detection, when -provider is not set:\n")
+		_, _ = fmt.Fprintf(w, "  The first of %s whose API key is set.\n", strings.Join(hostedBackends, ", "))
+		_, _ = fmt.Fprintf(w, "  llamacpp, ollama and -remote require -provider.\n")
 		_, _ = fmt.Fprintf(w, "\nEnvironment variables:\n")
-		_, _ = fmt.Fprintf(w, "  CLASSY_PROVIDER:       default value for -provider\n")
+		_, _ = fmt.Fprintf(w, "  CLASSY_API_KEY_NAME:   default value for -api-key-name\n")
 		_, _ = fmt.Fprintf(w, "  CLASSY_MODEL:          default value for -model\n")
+		_, _ = fmt.Fprintf(w, "  CLASSY_PROVIDER:       default value for -provider\n")
 		_, _ = fmt.Fprintf(w, "  CLASSY_REMOTE:         default value for -remote\n")
+		_, _ = fmt.Fprintf(w, "  GEMINI_API_KEY:        API key, from https://aistudio.google.com/apikey\n")
+		_, _ = fmt.Fprintf(w, "  OPENAI_API_KEY:        API key, from https://platform.openai.com/settings/organization/api-keys\n")
+		_, _ = fmt.Fprintf(w, "  TYPESAFE_API_KEY:      API key, from https://console.typesafe.ai/settings/keys\n")
 		_, _ = fmt.Fprintf(w, "  CLOUDFLARE_API_KEY:    API key, from https://dash.cloudflare.com/profile/api-tokens\n")
 		_, _ = fmt.Fprintf(w, "  CLOUDFLARE_ACCOUNT_ID: account ID for Cloudflare Workers AI\n")
-		_, _ = fmt.Fprintf(w, "  TYPESAFE_API_KEY:      API key, from https://console.genai.ai/settings/keys\n")
 	}
-	known := knownSystemOneProviders(ctx)
+	known := knownSystemOneProviders()
 	verbose := flag.Bool("v", false, "verbose logs about metadata and usage")
 	asJSON := flag.Bool("json", false, "alias for -format json")
 	format := flag.String("format", formatText, "output format: "+strings.Join(formats, ", "))
@@ -103,6 +109,7 @@ func Main() (err error) {
 	flag.StringVar(model, "model", os.Getenv("CLASSY_MODEL"), "model to use, defaults to a good decision model")
 	remote := flag.String("r", "", "(alias for -remote)")
 	flag.StringVar(remote, "remote", os.Getenv("CLASSY_REMOTE"), "URL to use to access the backend, useful for local model")
+	apiKeyName := flag.String("api-key-name", os.Getenv("CLASSY_API_KEY_NAME"), "name of the environment variable holding the key sent as \"Authorization: Bearer <key>\", useful with a protected remote")
 	questionsFile := flag.String("questions", "", "JSON file declaring the questions to ask")
 	minConfidence := flag.Float64("min-confidence", 0, "fail unless every choice and score answer is at least this confident, from 0 to 1")
 	var nouls, choices, scores, files, require stringsFlag
@@ -117,6 +124,12 @@ func Main() (err error) {
 	}
 	if *record != "" {
 		*record = strings.TrimSuffix(*record, ".yaml")
+	}
+	apiKey := ""
+	if *apiKeyName != "" {
+		if apiKey = os.Getenv(*apiKeyName); apiKey == "" {
+			return fmt.Errorf("environment variable %s named by -api-key-name is empty", *apiKeyName)
+		}
 	}
 	// -json is the original spelling, -format is the general one. They may not disagree.
 	formatSet := false
@@ -157,26 +170,25 @@ func Main() (err error) {
 	var rr *recorder.Recorder
 	var errRR error
 	var popts []genai.ProviderOption
-	if *remote != "" {
-		popts = append(popts, genai.ProviderOptionRemote(*remote))
-	}
-	if *verbose || *record != "" {
+	if apiKey != "" || *verbose || *record != "" {
 		popts = append(popts, genai.ProviderOptionTransportWrapper(func(h http.RoundTripper) http.RoundTripper {
+			if apiKey != "" {
+				// Innermost so logs and recordings never see the key.
+				h = &roundtrippers.Header{Header: http.Header{"Authorization": {"Bearer " + apiKey}}, Transport: h}
+			}
 			if *verbose {
 				h = &roundtrippers.Log{Transport: h, Logger: slog.Default()}
 			}
 			if *record != "" {
 				slog.Info("recording HTTP", "file", *record+".yaml")
-				rr, errRR = httprecord.New(*record, h)
-				h = rr
+				if rr, errRR = httprecord.New(*record, h); errRR == nil {
+					h = rr
+				}
 			}
 			return h
 		}))
 	}
-	c, err := loadProvider(ctx, *provider, *model, popts)
-	if err != nil {
-		return err
-	}
+	c, err := loadProvider(ctx, *provider, *model, *remote, popts)
 	if rr != nil {
 		defer func() {
 			if err2 := rr.Stop(); err2 != nil {
@@ -184,19 +196,21 @@ func Main() (err error) {
 			}
 		}()
 	}
+	if err != nil {
+		return err
+	}
 	defer func() { err = closeProvider(c, err) }()
+	if errRR != nil {
+		return errRR
+	}
 	slog.Info("loaded", "provider", c.Name(), "model", c.ModelID())
 
-	err = classify(ctx, c, &msg, questions, colorable.NewColorableStdout(), classifyOptions{
+	return classify(ctx, c, &msg, questions, colorable.NewColorableStdout(), classifyOptions{
 		format:        *format,
 		quiet:         *quiet,
 		requirements:  requirements,
 		minConfidence: *minConfidence,
 	})
-	if errRR != nil {
-		return errRR
-	}
-	return err
 }
 
 // closeProvider releases the provider, giving cleanup failures precedence over unmet requirements.
@@ -211,96 +225,75 @@ func closeProvider(c genai.Provider, err error) error {
 	return errors.Join(err, closeErr)
 }
 
-// knownSystemOneProviders returns the sorted list of provider names that support System One inference.
-func knownSystemOneProviders(ctx context.Context) []string {
+// hostedBackends lists the providers auto-detected from their API key, by priority.
+//
+// OpenAI is last because gpt-6-luna was the least reliable at telling sentences from topic lists: on 96
+// labeled lines in December 2026, it ranked a sentence above a topic list 92% of the time, versus 99% for
+// each of the others, and gave 75 lines a probability between 0.2 and 0.8, which makes a threshold fragile.
+// Other tasks were not measured.
+var hostedBackends = []string{"gemini", "typesafe", "cloudflare", "openai"}
+
+// knownSystemOneProviders returns the sorted list of provider names whose scoreboard has decision models.
+func knownSystemOneProviders() []string {
 	var names []string
 	for name, cfg := range providers.All {
-		c, _ := cfg.Factory(ctx)
-		if c != nil {
-			if c.Capabilities().SystemOne {
-				names = append(names, name)
-			}
-			_ = c.Close()
+		if cfg.Scoreboard != nil && len(cfg.Scoreboard().SystemOne) != 0 {
+			names = append(names, name)
 		}
 	}
 	slices.Sort(names)
 	return names
 }
 
-// listAvailableSystemOne returns available providers that support System One decision inference.
-func listAvailableSystemOne(ctx context.Context) ([]string, error) {
-	var names []string
-	for name, cfg := range providers.Available(ctx) {
-		c, err := cfg.Factory(ctx)
-		if err != nil {
-			continue
+// loadProvider loads the requested decision provider, or the first configured hosted one when provider is empty.
+func loadProvider(ctx context.Context, provider, model, remote string, popts []genai.ProviderOption) (genai.Provider, error) {
+	if remote != "" {
+		if provider == "" {
+			return nil, errors.New("-remote requires -provider, e.g. llamacpp or ollama: the URL doesn't tell which backend it is")
 		}
-		if c.Capabilities().SystemOne {
-			names = append(names, name)
-		}
-		if err := c.Close(); err != nil {
-			return nil, fmt.Errorf("failed to close provider %q: %w", name, err)
-		}
+		popts = append(popts, genai.ProviderOptionRemote(remote))
 	}
-	slices.Sort(names)
-	return names, nil
+	if provider == "" {
+		return detectHosted(ctx, model, popts)
+	}
+	return newDecisionProvider(ctx, provider, model, popts)
 }
 
-// loadProvider loads the requested decision provider or auto-detects one from available providers.
-func loadProvider(ctx context.Context, provider, model string, popts []genai.ProviderOption) (genai.Provider, error) {
-	known := knownSystemOneProviders(ctx)
-	if provider == "" {
-		names, err := listAvailableSystemOne(ctx)
-		if err != nil {
-			return nil, err
+// detectHosted returns the first of hostedBackends that has an API key.
+//
+// It doesn't try the next one on failure, so that a bad key or an outage doesn't silently send the state to
+// another company.
+func detectHosted(ctx context.Context, model string, opts []genai.ProviderOption) (genai.Provider, error) {
+	for _, name := range hostedBackends {
+		// Some factories accept a missing key when there is a transport wrapper, as with -v.
+		if os.Getenv(providers.All[name].APIKeyEnvVar) != "" {
+			return newDecisionProvider(ctx, name, model, opts)
 		}
-		if len(names) == 0 {
-			return nil, errors.New("no System One decision providers available; set TYPESAFE_API_KEY or CLOUDFLARE_API_KEY, or run ollama or llama-server")
-		}
-		if len(names) == 1 {
-			provider = names[0]
-		} else {
-			// Prefer cloud decision endpoints, then local servers.
-			preference := []string{"typesafe", "cloudflare", "ollama", "llamacpp"}
-			for _, p := range preference {
-				if slices.Contains(names, p) {
-					provider = p
-					break
-				}
-			}
-			if provider == "" {
-				provider = names[0]
-			}
-		}
-	} else if !slices.Contains(known, provider) {
-		if _, ok := providers.All[provider]; ok {
-			return nil, fmt.Errorf("provider %q doesn't support System One decision inference", provider)
-		}
-		return nil, fmt.Errorf("unknown provider %q", provider)
 	}
+	return nil, errors.New("no System One decision providers available; set GEMINI_API_KEY, TYPESAFE_API_KEY, CLOUDFLARE_API_KEY and CLOUDFLARE_ACCOUNT_ID, or OPENAI_API_KEY, or set CLASSY_PROVIDER to llamacpp or ollama")
+}
 
-	cfg := providers.All[provider]
-	opts := slices.Clone(popts)
-	opts = append(opts, genai.ProviderOptionModalities{genai.ModalityDecision})
-	switch {
-	case model != "":
-		opts = append(opts, genai.ProviderOptionModel(model))
-	case provider == "cloudflare":
-		// Cloudflare CLEF requires an explicit Workers AI model instead of a chat tier alias.
-		opts = append(opts, genai.ProviderOptionModel("@cf/cloudflare/clef"))
-	default:
-		opts = append(opts, genai.ModelGood)
+// newDecisionProvider creates the named provider with the decision modality.
+//
+// Factories reject the modality when the provider doesn't support System One decision inference.
+func newDecisionProvider(ctx context.Context, name, model string, popts []genai.ProviderOption) (genai.Provider, error) {
+	cfg, ok := providers.All[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown provider %q", name)
 	}
-
+	if model == "" {
+		model = string(genai.ModelGood)
+	}
+	opts := append(slices.Clone(popts), genai.ProviderOptionModalities{genai.ModalityDecision}, genai.ProviderOptionModel(model))
 	c, err := cfg.Factory(ctx, opts...)
 	if err != nil {
 		if c != nil {
-			_ = c.Close()
+			err = errors.Join(err, c.Close())
 		}
-		return nil, fmt.Errorf("failed to connect to provider %q: %w", provider, err)
-	}
-	if !c.Capabilities().SystemOne {
-		return nil, errors.Join(fmt.Errorf("provider %q doesn't support System One decision inference", provider), c.Close())
+		if !slices.Contains(knownSystemOneProviders(), name) {
+			return nil, fmt.Errorf("provider %q doesn't support System One decision inference: %w", name, err)
+		}
+		return nil, fmt.Errorf("failed to connect to provider %q: %w", name, err)
 	}
 	return c, nil
 }
