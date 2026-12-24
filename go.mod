@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/lmittmann/tint v1.2.0
-	github.com/maruel/genai v0.12.2-0.20261223210911-e1146529fda1
+	github.com/maruel/genai v0.13.0
 	github.com/maruel/genaitools v0.2.4
 	github.com/maruel/roundtrippers v0.7.0
 	github.com/mattn/go-colorable v0.1.16
