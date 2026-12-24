@@ -11,4 +11,4 @@
 - `classy` no longer detects a local server. Set `CLASSY_PROVIDER` to `llamacpp` or `ollama`. `CLASSY_REMOTE` without a
   provider is an error.
 - `classy` accepts `-api-key-name` and `CLASSY_API_KEY_NAME` to authenticate to a protected server, like `ask`.
-- `ask` and `classy` use a development version of genai after v0.12.1.
+- `ask` and `classy` use genai v0.13.0.
